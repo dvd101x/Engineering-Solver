@@ -39,14 +39,19 @@ const waitToSave = 1000
 const tabsField = document.getElementById('tabs')
 const insertButton = document.getElementById('exampleInsert')
 const exampleSelect = document.getElementById('exampleSelector')
+const exampleInsertMode = document.getElementById('exampleInsertMode')
 const outputs = document.getElementById('OUTPUT')
+const executionStatus = document.getElementById('executionStatus')
+const runNowButton = document.getElementById('runNowButton')
 const shareLinkButton = document.getElementById('shareLink')
+const plotFigures = new WeakMap()
 
 const documentsSelect = document.getElementById('documentsSelect')
 const docOpenButton = document.getElementById('docOpen')
 const docNewButton = document.getElementById('docNew')
 const docRenameButton = document.getElementById('docRename')
 const docDeleteButton = document.getElementById('docDelete')
+const docDownloadButton = document.getElementById('docDownload')
 
 const numberOfSessions = 20
 const listOfSessions = Array.from({ length: numberOfSessions }, (_, i) => i + 1)
@@ -66,7 +71,7 @@ const storageController = createStorageV2({
   legacySessionPrefix: LEGACY_SESSION_PREFIX
 })
 const storageState = storageController.state
-storageController.ensureAtLeastOneOpenTab()
+storageController.ensureAtLeastOneOpenTab(insertExampleFunc('newtonSecondLaw'))
 
 let lastTab = storageState.index.activeSlot
 let sessions = []
@@ -82,6 +87,33 @@ refreshDocumentsMenu()
 
 let timer
 let timerSave
+let autoRun = localStorage.getItem('solver:autoRun') !== '0'
+let currentRequestId = 0
+
+outputs.classList.toggle('show-expressions', localStorage.getItem('solver:showExpressions') === '1')
+
+function setExecutionStatus(message, state = 'ready') {
+  executionStatus.textContent = message
+  executionStatus.dataset.state = state
+}
+
+document.addEventListener('solver-ui-show-expressions-changed', (event) => {
+  outputs.classList.toggle('show-expressions', event.detail.value)
+})
+
+document.addEventListener('solver-ui-theme-changed', (event) => {
+  outputs.querySelectorAll('.js-plotly-plot').forEach((plot) => {
+    const figure = plotFigures.get(plot)
+    if (figure) {
+      Plotly.react(
+        plot,
+        figure.data,
+        createPlotThemeLayout(figure.layout, event.detail.resolved),
+        figure.config
+      )
+    }
+  })
+})
 
 const codeFromUrl = loadFromFragment()
 if (codeFromUrl) {
@@ -97,6 +129,28 @@ sessions[lastTab] = createState(lastTab)
 let editor = new EditorView({
   state: sessions[lastTab],
   parent: document.querySelector('#INPUT')
+})
+
+document.addEventListener('solver-ui-autorun-changed', (event) => {
+  autoRun = event.detail.value
+  clearTimeout(timer)
+
+  if (autoRun) {
+    const text = editor.state.doc.toString()
+    if (text.trim()) {
+      setExecutionStatus('Waiting to calculate…', 'pending')
+      timer = setTimeout(sendWorkToMathWorker, wait, text)
+    } else {
+      sendWorkToMathWorker(text)
+    }
+  } else {
+    currentRequestId++
+    setExecutionStatus(editor.state.doc.toString().trim() ? 'Auto-run off' : 'Ready', 'ready')
+  }
+})
+
+runNowButton.addEventListener('click', () => {
+  sendWorkToMathWorker(editor.state.doc.toString())
 })
 
 tabsField.addEventListener('change', () => {
@@ -118,6 +172,7 @@ tabsField.addEventListener('change', () => {
 
   setActiveSlot(ID)
   lastTab = ID
+  prepareActiveDocument()
   renderTabs()
   refreshDocumentsMenu()
 })
@@ -144,7 +199,7 @@ docOpenButton.addEventListener('click', () => {
 
 docNewButton.addEventListener('click', () => {
   const slot = findEmptySession() || Number.parseInt(lastTab, 10)
-  const docId = createDocument(generateDefaultDocumentName(), '')
+  const docId = createDocument(generateDefaultDocumentName(), insertExampleFunc('newtonSecondLaw'))
   if (!docId) {
     return
   }
@@ -181,6 +236,24 @@ docDeleteButton.addEventListener('click', () => {
   deleteDocument(docId)
 })
 
+docDownloadButton.addEventListener('click', () => {
+  const docId = storageState.index.slotDocIds[Number.parseInt(lastTab, 10) - 1]
+  const activeDocumentName = storageState.docsById[docId]?.name || 'Notebook'
+  const filename = `${activeDocumentName.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Notebook'}.txt`
+  const blob = new Blob([editor.state.doc.toString()], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const downloadLink = document.createElement('a')
+  downloadLink.href = url
+  downloadLink.download = filename
+  downloadLink.style.position = 'fixed'
+  downloadLink.style.left = '-10000px'
+  downloadLink.style.top = '0'
+  document.body.appendChild(downloadLink)
+  downloadLink.click()
+  downloadLink.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+})
+
 shareLinkButton.addEventListener('click', () => {
   const code = editor.state.doc.toString()
   const shareableLink = createFragmentLink(code)
@@ -193,11 +266,39 @@ shareLinkButton.addEventListener('click', () => {
 
 insertButton.addEventListener('click', () => {
   const exampleToInsert = insertExampleFunc(exampleSelect.value)
+  const mode = exampleInsertMode.value
+
+  if (mode === 'new') {
+    sessions[lastTab] = editor.state
+    saveSession(lastTab)
+    const slot = findEmptySession() || Number.parseInt(lastTab, 10)
+    const docId = createDocument(generateDefaultDocumentName(), exampleToInsert)
+    if (!docId) {
+      return
+    }
+
+    openDocumentInSlot(docId, slot)
+    if (storageState.index.slotDocIds[lastTab - 1] !== docId) {
+      return
+    }
+    return
+  }
+
+  const currentText = editor.state.doc.toString()
+  if (mode === 'replace' && currentText.trim() && !window.confirm('Replace the current notebook contents with this example?')) {
+    return
+  }
+
+  const replace = mode === 'replace'
+  const insertion = mode === 'append' && currentText && !currentText.endsWith('\n')
+    ? `\n${exampleToInsert}`
+    : exampleToInsert
+  const from = replace ? 0 : editor.state.doc.length
   editor.dispatch({
     changes: {
-      from: editor.state.doc.length,
-      to: editor.state.doc.length,
-      insert: '\n' + exampleToInsert
+      from,
+      to: replace ? editor.state.doc.length : from,
+      insert: insertion
     }
   })
   editor.focus()
@@ -205,6 +306,19 @@ insertButton.addEventListener('click', () => {
 
 mathWorker.onmessage = function (oEvent) {
   const results = JSON.parse(oEvent.data)
+  if (results.error) {
+    outputs.textContent = results.error
+    setExecutionStatus('Calculation failed', 'error')
+    return
+  }
+
+  if (results.requestId !== undefined && results.requestId !== currentRequestId) {
+    return
+  }
+  if (results.requestId === undefined && currentRequestId > 0) {
+    return
+  }
+
   const tabToSave = lastTab
   outputs.innerHTML = ''
 
@@ -216,6 +330,11 @@ mathWorker.onmessage = function (oEvent) {
           pre.setAttribute('data-from-line', e.from)
           pre.setAttribute('data-to-line', e.to)
           if (e.visible) {
+            const source = document.createElement('code')
+            source.className = 'output-source'
+            source.textContent = e.source
+            pre.appendChild(source)
+
             const type = e.type
             const value = e.result
             let div
@@ -232,14 +351,25 @@ mathWorker.onmessage = function (oEvent) {
                 break
               case 'error':
                 div = document.createElement('div')
-                div.style.color = 'red'
+                div.className = 'output-error'
                 div.innerHTML = value
                 pre.appendChild(div)
                 break
               case 'plot':
                 div = document.createElement('div')
                 try {
-                  Plotly.newPlot(div, e.result.data, e.result.layout, e.result.config)
+                  const figure = {
+                    data: e.result.data,
+                    layout: e.result.layout,
+                    config: e.result.config
+                  }
+                  plotFigures.set(div, figure)
+                  Plotly.newPlot(
+                    div,
+                    figure.data,
+                    createPlotThemeLayout(figure.layout, document.body.dataset.theme),
+                    figure.config
+                  )
                 } catch (error) {
                   div.innerHTML = 'myError:' + error.toString()
                 }
@@ -264,6 +394,7 @@ mathWorker.onmessage = function (oEvent) {
   })
 
   updateSelection()
+  setExecutionStatus(results.requestId === undefined ? 'Ready' : 'Results updated', 'ready')
   clearTimeout(timerSave)
   sessions[lastTab] = editor.state
   timerSave = setTimeout(saveSession, waitToSave, tabToSave)
@@ -287,7 +418,17 @@ function createState(ID) {
         if (update.docChanged) {
           const text = update.state.doc.toString()
           clearTimeout(timer)
-          timer = setTimeout(sendWorkToMathWorker, wait, text)
+          currentRequestId++
+          outputs.innerHTML = ''
+
+          if (!text.trim()) {
+            setExecutionStatus('Ready', 'ready')
+          } else if (autoRun) {
+            setExecutionStatus('Waiting to calculate…', 'pending')
+            timer = setTimeout(sendWorkToMathWorker, wait, text)
+          } else {
+            setExecutionStatus('Changes not run', 'pending')
+          }
         } else if (update.selectionSet) {
           updateSelection()
         }
@@ -405,6 +546,7 @@ function closeTab(slot) {
     }
     editor.setState(sessions[nextSlot])
     editor.focus()
+    prepareActiveDocument()
   }
 
   persistStorageIndex()
@@ -506,10 +648,61 @@ function setActiveSlot(ID) {
 }
 
 function sendWorkToMathWorker(mathExpressions) {
-  if (mathExpressions !== '') {
+  if (mathExpressions.trim() !== '') {
     const expressions = mathExpressions.replace(/\r?\n/g, '\n')
-    const request = { expr: expressions }
+    const request = { expr: expressions, requestId: ++currentRequestId }
+    setExecutionStatus('Calculating…', 'running')
     mathWorker.postMessage(JSON.stringify(request))
+  } else {
+    currentRequestId++
+    outputs.innerHTML = ''
+    setExecutionStatus('Ready', 'ready')
+  }
+}
+
+function createPlotThemeLayout(layout = {}, theme) {
+  if (theme !== 'dark') {
+    return layout
+  }
+
+  const axisTheme = {
+    color: '#a0b1c1',
+    gridcolor: '#3d4a57',
+    zerolinecolor: '#566676',
+    linecolor: '#566676'
+  }
+  const scene = layout.scene || {}
+
+  return {
+    ...layout,
+    paper_bgcolor: layout.paper_bgcolor ?? 'rgba(0, 0, 0, 0)',
+    plot_bgcolor: layout.plot_bgcolor ?? 'rgba(0, 0, 0, 0)',
+    font: { color: '#e3e9ef', ...layout.font },
+    xaxis: { ...axisTheme, ...layout.xaxis },
+    yaxis: { ...axisTheme, ...layout.yaxis },
+    scene: {
+      ...scene,
+      bgcolor: scene.bgcolor ?? 'rgba(0, 0, 0, 0)',
+      xaxis: { ...axisTheme, ...scene.xaxis },
+      yaxis: { ...axisTheme, ...scene.yaxis },
+      zaxis: { ...axisTheme, ...scene.zaxis }
+    }
+  }
+}
+
+function prepareActiveDocument() {
+  clearTimeout(timer)
+  currentRequestId++
+  outputs.innerHTML = ''
+
+  const text = editor.state.doc.toString()
+  if (!text.trim()) {
+    setExecutionStatus('Ready', 'ready')
+  } else if (autoRun) {
+    setExecutionStatus('Waiting to calculate…', 'pending')
+    timer = setTimeout(sendWorkToMathWorker, wait, text)
+  } else {
+    setExecutionStatus('Changes not run', 'pending')
   }
 }
 
@@ -520,6 +713,7 @@ onFragmentChange((code) => {
   lastTab = targetSlot
   sessions[targetSlot] = createState(targetSlot)
   editor.setState(sessions[targetSlot])
+  prepareActiveDocument()
   renderTabs()
   clearFragment()
 })
@@ -581,6 +775,7 @@ function openDocumentInSlot(docId, slot) {
   lastTab = targetSlot
   editor.setState(sessions[targetSlot])
   editor.focus()
+  prepareActiveDocument()
   renderTabs()
   refreshDocumentsMenu()
 }
@@ -675,6 +870,7 @@ function deleteDocument(docId) {
     editor.setState(sessions[lastTab])
   }
 
+  prepareActiveDocument()
   persistStorageIndex()
   renderTabs()
   refreshDocumentsMenu()

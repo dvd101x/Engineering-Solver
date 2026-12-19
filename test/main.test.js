@@ -65,6 +65,14 @@ test('sendWorkToMathWorker references mathWorker correctly', () => {
   assert.ok(sendWorkFunctionMatch, 'sendWorkToMathWorker should call mathWorker.postMessage')
 })
 
+test('Download text exports the active editor contents', () => {
+  const mainContent = readSourceFile('main.js')
+
+  assert.match(mainContent, /docDownloadButton\.addEventListener\(['"]click['"]/)
+  assert.match(mainContent, /new Blob\(\[editor\.state\.doc\.toString\(\)\]/)
+  assert.match(mainContent, /downloadLink\.download = filename/)
+})
+
 test('mathWorker.onmessage handler is defined in main.js', () => {
   const mainContent = readSourceFile('main.js')
 
@@ -91,7 +99,8 @@ test('all required DOM elements are queried before use', () => {
     'docOpen',
     'docNew',
     'docRename',
-    'docDelete'
+    'docDelete',
+    'docDownload'
   ]
 
   for (const elemId of requiredElements) {
@@ -101,6 +110,15 @@ test('all required DOM elements are queried before use', () => {
       `Element with ID "${elemId}" should be queried`
     )
   }
+})
+
+test('workspace layout selector exposes all supported modes', () => {
+  const htmlContent = readSourceFile('index.html')
+
+  assert.match(htmlContent, /<select id="workspaceLayoutSelect" x-model="workspaceLayout">/)
+  assert.match(htmlContent, /<option value="split">/)
+  assert.match(htmlContent, /<option value="code">/)
+  assert.match(htmlContent, /<option value="results">/)
 })
 
 test('editor is initialized with correct parent element', () => {

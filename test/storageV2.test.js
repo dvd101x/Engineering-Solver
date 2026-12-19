@@ -130,3 +130,20 @@ test('empty documents left behind by an older version are discarded', (t) => {
   assert.deepEqual(storage.state.docsById, {})
   assert.equal(globalThis.localStorage.getItem('solver:v2:doc:empty-document'), null)
 })
+
+test('the first open notebook can start with provided example content', (t) => {
+  const previousStorage = globalThis.localStorage
+  globalThis.localStorage = createLocalStorage()
+  t.after(() => {
+    if (previousStorage === undefined) {
+      delete globalThis.localStorage
+    } else {
+      globalThis.localStorage = previousStorage
+    }
+  })
+
+  const storage = createStorage()
+  storage.ensureAtLeastOneOpenTab('mass = 2 kg')
+
+  assert.equal(storage.getSessionText(1), 'mass = 2 kg')
+})

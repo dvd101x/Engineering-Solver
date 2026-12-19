@@ -1,4 +1,15 @@
 const mathExamples = {
+  newtonSecondLaw:
+    `# First calculation: Force
+# This example uses Newton's second law: force = mass times acceleration.
+# Change either input and run again to explore the result.
+
+mass = 2 kg
+acceleration = 3 m/s^2
+
+# Calculate force and display it in newtons.
+force = mass * acceleration
+force to N`,
   'chemistry':
     `# Evaluate molar mass of Sulfuric Acid
 sulfuricAcid = MM('H2SO4');

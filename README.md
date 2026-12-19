@@ -45,7 +45,11 @@ npm run build
 
 The interface includes a document manager, an editor and output panel, plus a tab for each open document. Documents are saved automatically; use **Download text** to export the active document as a `.txt` file. The sidebar also includes an example selector, execution settings, and view/theme controls.
 
-When switching documents, the output is cleared. With auto-run enabled, the active document runs automatically; with auto-run disabled, use **Run now** or Cmd/Ctrl+Enter to run it.
+When switching documents, the output is cleared. With auto-run enabled, the active document runs automatically; with auto-run disabled, use **Run now** or Cmd/Ctrl+Enter to run it. The execution status indicates when results are pending, calculating, or updated.
+
+New notebooks start with a commented Newton's second-law example. Examples can be opened in a new notebook (the default), replace the current notebook, or be appended to it. Enable **Show expressions with results** in the View section to display each source expression alongside its output.
+
+Use **Workspace layout** to show code and results together, or focus on either panel. At least one panel remains visible.
 
 Output expressions are grouped by block, with separate highlighting for the current block and expression. Markdown between expressions remains in its original order, so it can split a block's output into multiple groups.
 

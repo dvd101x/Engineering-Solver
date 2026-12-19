@@ -90,7 +90,7 @@ export function createStorageV2({
     return candidate
   }
 
-  function ensureAtLeastOneOpenTab() {
+  function ensureAtLeastOneOpenTab(initialContent = '') {
     const openSlots = getOpenSlots()
     if (openSlots.length > 0) {
       state.index.activeSlot = openSlots.includes(state.index.activeSlot)
@@ -107,7 +107,7 @@ export function createStorageV2({
     const doc = {
       id: docId,
       name: 'Notebook 1',
-      content: '',
+      content: initialContent,
       createdAt: Date.now(),
       updatedAt: Date.now()
     }

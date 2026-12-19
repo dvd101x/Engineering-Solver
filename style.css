@@ -23,6 +23,7 @@
 	--tab-close-bg: #ffffff;
 	--tab-close-border: #c0c8d0;
 	--tab-close-text: #3f4a53;
+	--error-text: #b42318;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,6 +52,7 @@
 		--tab-close-bg: #2f3a44;
 		--tab-close-border: #566676;
 		--tab-close-text: #d9e1e8;
+		--error-text: #ffb4ab;
 	}
 }
 
@@ -78,6 +80,7 @@ body[data-theme='light'] {
 	--tab-close-bg: #ffffff;
 	--tab-close-border: #c0c8d0;
 	--tab-close-text: #3f4a53;
+	--error-text: #b42318;
 }
 
 body[data-theme='dark'] {
@@ -104,6 +107,87 @@ body[data-theme='dark'] {
 	--tab-close-bg: #2f3a44;
 	--tab-close-border: #566676;
 	--tab-close-text: #d9e1e8;
+	--error-text: #ffb4ab;
+}
+
+body[data-theme='light'] {
+	color-scheme: light;
+}
+
+body[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+body[data-theme='light'] .markdown-body {
+	--fgColor-default: var(--app-text);
+	--fgColor-muted: var(--hint-text);
+	--fgColor-accent: #0969da;
+	--bgColor-default: var(--panel-bg);
+	--bgColor-muted: var(--control-bg);
+	--borderColor-default: var(--panel-border);
+	--borderColor-muted: var(--panel-border);
+	--borderColor-neutral-muted: var(--panel-border);
+	color: var(--app-text);
+	background-color: var(--panel-bg);
+}
+
+body[data-theme='dark'] .markdown-body {
+	--fgColor-default: var(--app-text);
+	--fgColor-muted: var(--hint-text);
+	--fgColor-accent: #8ab4f8;
+	--bgColor-default: var(--panel-bg);
+	--bgColor-muted: var(--control-bg);
+	--borderColor-default: var(--panel-border);
+	--borderColor-muted: var(--panel-border);
+	--borderColor-neutral-muted: var(--panel-border);
+	--focus-outlineColor: #8ab4f8;
+	color: var(--app-text);
+	background-color: var(--panel-bg);
+}
+
+body[data-theme='light'] .app-sidebar.markdown-body,
+body[data-theme='dark'] .app-sidebar.markdown-body {
+	background-color: transparent;
+}
+
+body[data-theme='light'] .app-header.markdown-body {
+	background-color: var(--header-bg);
+}
+
+body[data-theme='dark'] .app-header.markdown-body {
+	background-color: var(--header-bg);
+}
+
+body[data-theme='dark'] .cm-editor {
+	color: var(--app-text);
+	background-color: var(--panel-bg);
+}
+
+body[data-theme='dark'] .cm-gutters {
+	color: var(--hint-text);
+	background-color: var(--header-bg);
+	border-right: 1px solid var(--panel-border);
+}
+
+body[data-theme='dark'] .cm-activeLine,
+body[data-theme='dark'] .cm-activeLineGutter {
+	background-color: #31414f;
+}
+
+body[data-theme='dark'] .cm-cursor {
+	border-left-color: var(--app-text);
+}
+
+body[data-theme='dark'] .cm-selectionBackground {
+	background-color: #405e75;
+}
+
+body[data-theme='dark'] .modebar-btn path {
+	fill: var(--hint-text) !important;
+}
+
+body[data-theme='dark'] .modebar-btn:hover path {
+	fill: var(--app-text) !important;
 }
 
 body {
@@ -243,6 +327,17 @@ main > .markdown-body {
 	display: none;
 }
 
+#OUTPUT .output-source {
+	display: none;
+	white-space: pre-wrap;
+	color: var(--hint-text);
+}
+
+#OUTPUT.show-expressions .output-source {
+	display: block;
+	margin-bottom: 0.4em;
+}
+
 #OUTPUT .output-expression.output-selected,
 #OUTPUT .output-markdown.output-selected {
 	background-color: yellowgreen;
@@ -284,6 +379,24 @@ main > .markdown-body {
 	align-items: center;
 	gap: 8px;
 	flex-shrink: 0;
+}
+
+.execution-status {
+	font-size: 11px;
+	color: var(--hint-text);
+	white-space: nowrap;
+}
+
+.execution-status[data-state='running'] {
+	color: var(--panel-title);
+}
+
+.execution-status[data-state='error'] {
+	color: var(--error-text);
+}
+
+.output-error {
+	color: var(--error-text);
 }
 
 .tab-pill {
@@ -404,8 +517,10 @@ fieldset {
 }
 
 #exampleSelector,
+#exampleInsertMode,
 #documentsSelect,
 #themeModeSelect,
+#workspaceLayoutSelect,
 #runNowButton,
 #exampleInsert,
 #shareLink,
