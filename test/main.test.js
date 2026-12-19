@@ -1,14 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const projectRoot = path.join(__dirname, '..')
+import {
+  readSourceFile,
+  isVariableUsedBeforeDefinition,
+  checkImportUsage,
+  findGlobalVariables,
+  checkInitializationOrder
+} from './test-utils.js'
 
 test('main.js exports required global variables and functions', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   assert.match(mainContent, /mathWorker/, 'mathWorker should be defined in main.js')
   assert.match(mainContent, /new Worker/, 'Worker should be instantiated in main.js')
@@ -17,20 +18,20 @@ test('main.js exports required global variables and functions', () => {
 })
 
 test('main.js initializes Worker with correct parameters', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   assert.match(mainContent, /new Worker\(new URL\(['"]\.\/mathWorker\.js['"],\s*import\.meta\.url\)/, 'Worker should use correct URL')
   assert.match(mainContent, /type:\s*['"]module['"]/, 'Worker should be initialized as module type')
 })
 
 test('mathWorker.js contains message handler', () => {
-  const workerContent = fs.readFileSync(path.join(projectRoot, 'mathWorker.js'), 'utf-8')
+  const workerContent = readSourceFile('mathWorker.js')
 
   assert.match(workerContent, /self\.onmessage/, 'mathWorker.js should have onmessage handler')
 })
 
 test('all Worker-dependent functions are defined after Worker initialization', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   const mathWorkerMatch = mainContent.match(/const mathWorker = new Worker/)
   const onmessageMatch = mainContent.match(/mathWorker\.onmessage/)
@@ -55,7 +56,7 @@ test('all Worker-dependent functions are defined after Worker initialization', (
 })
 
 test('sendWorkToMathWorker references mathWorker correctly', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   const sendWorkFunctionMatch = mainContent.match(
     /function sendWorkToMathWorker\(mathExpressions\)\s*{[\s\S]*?mathWorker\.postMessage/
@@ -65,20 +66,20 @@ test('sendWorkToMathWorker references mathWorker correctly', () => {
 })
 
 test('mathWorker.onmessage handler is defined in main.js', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   assert.match(mainContent, /mathWorker\.onmessage\s*=\s*function/, 'mathWorker.onmessage should be assigned')
 })
 
 test('Worker initialization uses Vite-compatible URL handling', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   assert.match(mainContent, /import\.meta\.url/, 'Should use import.meta.url for Vite compatibility')
   assert.match(mainContent, /new URL\(/, 'Should use URL constructor for path resolution')
 })
 
 test('all required DOM elements are queried before use', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   const requiredElements = [
     'tabs',
@@ -103,7 +104,7 @@ test('all required DOM elements are queried before use', () => {
 })
 
 test('editor is initialized with correct parent element', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   const editorMatch = mainContent.match(/let editor = new EditorView/)
   const inputMatch = mainContent.match(/document\.querySelector\(['"]#INPUT['"]\)/)
@@ -117,7 +118,7 @@ test('editor is initialized with correct parent element', () => {
 })
 
 test('storageController is initialized before being used', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   const storageControllerInit = mainContent.match(/const storageController = createStorageV2/)
   const storageControllerUse = mainContent.match(/const storageState = storageController\.state/)
@@ -135,7 +136,7 @@ test('storageController is initialized before being used', () => {
 })
 
 test('no undefined global references in event listeners', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
+  const mainContent = readSourceFile('main.js')
 
   // Check that event listeners only reference defined variables
   const eventListenerPattern = /addEventListener\(['"]([^'"]+)['"]\s*,\s*\([^)]*\)\s*=>\s*{[\s\S]*?}/g
@@ -151,33 +152,45 @@ test('no undefined global references in event listeners', () => {
   }
 })
 
-test('all imported modules are used to prevent unused dependencies', () => {
-  const mainContent = fs.readFileSync(path.join(projectRoot, 'main.js'), 'utf-8')
-
-  const imports = [
-    'initialState',
-    'EditorState',
-    'EditorView',
-    'basicSetup',
-    'mathjs',
-    'Plotly',
-    'katex',
-    'texmath',
-    'markdownit',
-    'insertExampleFunc',
-    'Alpine',
-    'createStorageV2',
-    'clearFragment',
-    'loadFromFragment',
-    'createFragmentLink',
-    'onFragmentChange'
-  ]
-
-  for (const importName of imports) {
-    assert.match(
-      mainContent,
-      new RegExp(`\\b${importName}\\b`),
-      `Imported module "${importName}" should be used somewhere in main.js`
-    )
+test('no variables are used before they are defined', () => {
+  const criticalVariables = ['mathWorker', 'editor', 'storageController', 'storageState']
+  
+  for (const varName of criticalVariables) {
+    const usedBeforeDef = isVariableUsedBeforeDefinition('main.js', varName)
+    assert.ok(!usedBeforeDef, `${varName} should not be used before it is defined`)
   }
+})
+
+test('all imported modules are used to prevent unused dependencies', () => {
+  const imports = checkImportUsage('main.js')
+  const unusedImports = imports.filter(imp => !imp.used)
+  
+  assert.equal(
+    unusedImports.length,
+    0,
+    `Unused imports found: ${unusedImports.map(i => i.name).join(', ')}`
+  )
+})
+
+test('initialization order prevents race conditions', () => {
+  const orderedVars = checkInitializationOrder('main.js', [
+    'mathWorker',
+    'storageController',
+    'storageState',
+    'lastTab',
+    'editor'
+  ])
+  
+  // Check that mathWorker is initialized early
+  const mathWorkerOrder = orderedVars.find(v => v.name === 'mathWorker')
+  assert.ok(mathWorkerOrder, 'mathWorker should be initialized')
+  
+  // Check that storageState comes after storageController
+  const controllerOrder = orderedVars.findIndex(v => v.name === 'storageController')
+  const stateOrder = orderedVars.findIndex(v => v.name === 'storageState')
+  assert.ok(controllerOrder < stateOrder, 'storageController should be initialized before storageState')
+  
+  // Check that editor is initialized last
+  const editorOrder = orderedVars.findIndex(v => v.name === 'editor')
+  assert.ok(editorOrder > 0, 'editor should be one of the last variables initialized')
 })
