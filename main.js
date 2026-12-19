@@ -37,6 +37,7 @@ const wait = 300
 const waitToSave = 1000
 
 const tabsField = document.getElementById('tabs')
+const tabAddButton = document.getElementById('tabAddButton')
 const insertButton = document.getElementById('exampleInsert')
 const exampleSelect = document.getElementById('exampleSelector')
 const exampleInsertMode = document.getElementById('exampleInsertMode')
@@ -117,7 +118,7 @@ document.addEventListener('solver-ui-theme-changed', (event) => {
 
 const codeFromUrl = loadFromFragment()
 if (codeFromUrl) {
-  const targetSlot = findEmptySession() || lastTab
+  const targetSlot = findAvailableSlot() || lastTab
   setSessionText(targetSlot, codeFromUrl)
   setActiveSlot(targetSlot)
   lastTab = targetSlot
@@ -153,40 +154,21 @@ runNowButton.addEventListener('click', () => {
   sendWorkToMathWorker(editor.state.doc.toString())
 })
 
-tabsField.addEventListener('change', () => {
-  const selected = tabsField.querySelector('input[name="sessionTab"]:checked')
-  if (!selected) {
-    return
-  }
-
-  const ID = Number.parseInt(selected.value, 10)
-  if (sessions[ID] === null) {
-    sessions[ID] = createState(ID)
-  }
-
-  sessions[lastTab] = editor.state
-  saveSession(lastTab)
-
-  editor.setState(sessions[ID])
-  editor.focus()
-
-  setActiveSlot(ID)
-  lastTab = ID
-  prepareActiveDocument()
-  renderTabs()
-  refreshDocumentsMenu()
-})
-
 tabsField.addEventListener('click', (event) => {
   const closeButton = event.target.closest('.tab-close')
-  if (!closeButton) {
+  if (closeButton) {
+    event.preventDefault()
+    closeTab(Number.parseInt(closeButton.dataset.slot, 10))
     return
   }
 
-  event.preventDefault()
-  const slot = Number.parseInt(closeButton.dataset.slot, 10)
-  closeTab(slot)
+  const tabButton = event.target.closest('.tab-select')
+  if (tabButton) {
+    activateTab(Number.parseInt(tabButton.dataset.slot, 10))
+  }
 })
+
+tabAddButton.addEventListener('click', createNewNotebook)
 
 docOpenButton.addEventListener('click', () => {
   const docId = documentsSelect.value
@@ -197,15 +179,7 @@ docOpenButton.addEventListener('click', () => {
   openDocumentInSlot(docId, Number.parseInt(lastTab, 10))
 })
 
-docNewButton.addEventListener('click', () => {
-  const slot = findEmptySession() || Number.parseInt(lastTab, 10)
-  const docId = createDocument(generateDefaultDocumentName(), insertExampleFunc('newtonSecondLaw'))
-  if (!docId) {
-    return
-  }
-
-  openDocumentInSlot(docId, slot)
-})
+docNewButton.addEventListener('click', createNewNotebook)
 
 docRenameButton.addEventListener('click', () => {
   const docId = documentsSelect.value
@@ -271,7 +245,7 @@ insertButton.addEventListener('click', () => {
   if (mode === 'new') {
     sessions[lastTab] = editor.state
     saveSession(lastTab)
-    const slot = findEmptySession() || Number.parseInt(lastTab, 10)
+    const slot = findAvailableSlot() || Number.parseInt(lastTab, 10)
     const docId = createDocument(generateDefaultDocumentName(), exampleToInsert)
     if (!docId) {
       return
@@ -327,6 +301,7 @@ mathWorker.onmessage = function (oEvent) {
       case 'math':
         out.text.forEach(e => {
           const pre = document.createElement('pre')
+          pre.className = 'output-block'
           pre.setAttribute('data-from-line', e.from)
           pre.setAttribute('data-to-line', e.to)
           if (e.visible) {
@@ -384,6 +359,7 @@ mathWorker.onmessage = function (oEvent) {
         break
       case 'markdown': {
         const div = document.createElement('div')
+        div.className = 'block-header output-markdown'
         div.setAttribute('data-from-line', out.from)
         div.setAttribute('data-to-line', out.to)
         div.innerHTML = md.render(out.text)
@@ -446,21 +422,22 @@ function updateSelection() {
     editor.state.selection.ranges[editor.state.selection.mainIndex].to
   ).number - 1
 
-  const outputNodes = document.querySelector('#OUTPUT').childNodes
+  let firstSelectedOutput
+  Array.from(outputs.children).forEach(outputNode => {
+    const fromLine = Number.parseInt(outputNode.getAttribute('data-from-line'), 10)
+    const toLine = Number.parseInt(outputNode.getAttribute('data-to-line'), 10)
+    const selected = Number.isFinite(fromLine) &&
+      Number.isFinite(toLine) &&
+      fromLine <= selectedTo &&
+      toLine >= selectedFrom
 
-  outputNodes.forEach(code => {
-    const thisNode = code
-    if (thisNode.getAttribute) {
-      const fromLine = Number.parseInt(thisNode.getAttribute('data-from-line'), 10)
-      const toLine = Number.parseInt(thisNode.getAttribute('data-to-line'), 10)
-      if ((fromLine <= selectedTo) && (toLine >= selectedFrom)) {
-        code.classList.add('highlight')
-        code.scrollIntoView({ block: 'nearest', inline: 'start' })
-      } else {
-        code.classList.remove('highlight')
-      }
+    outputNode.classList.toggle('output-selected', selected)
+    if (selected && !firstSelectedOutput) {
+      firstSelectedOutput = outputNode
     }
   })
+
+  firstSelectedOutput?.scrollIntoView({ block: 'nearest', inline: 'start' })
 }
 
 function renderTabs() {
@@ -478,32 +455,63 @@ function renderTabs() {
 
   openSlots.forEach((ID) => {
     const wrapper = document.createElement('div')
-    wrapper.className = 'tab-pill'
+    wrapper.className = 'tab-item'
 
-    const radioInput = document.createElement('input')
-    radioInput.type = 'radio'
-    radioInput.value = ID
-    radioInput.name = 'sessionTab'
-    radioInput.id = 'tab' + ID
-    radioInput.checked = Number.parseInt(lastTab, 10) === ID
-    wrapper.appendChild(radioInput)
+    const isActive = Number.parseInt(lastTab, 10) === ID
+    if (isActive) {
+      wrapper.classList.add('is-active')
+    }
 
-    const label = document.createElement('label')
-    label.htmlFor = 'tab' + ID
-    label.id = 'tabL' + ID
-    wrapper.appendChild(label)
+    const tabButton = document.createElement('button')
+    tabButton.type = 'button'
+    tabButton.className = 'tab-select'
+    tabButton.id = 'tab' + ID
+    tabButton.dataset.slot = String(ID)
+    tabButton.setAttribute('aria-pressed', String(isActive))
+    wrapper.appendChild(tabButton)
 
     const closeBtn = document.createElement('button')
     closeBtn.type = 'button'
     closeBtn.className = 'tab-close'
+    closeBtn.id = 'closeTab' + ID
     closeBtn.dataset.slot = String(ID)
-    closeBtn.title = 'Close tab'
+    closeBtn.setAttribute('aria-label', 'Close notebook tab')
     closeBtn.textContent = 'x'
     wrapper.appendChild(closeBtn)
 
     tabsField.appendChild(wrapper)
     sessionNames[ID] = setSessionName(ID)
   })
+}
+
+function activateTab(ID) {
+  if (!getOpenSlots().includes(ID) || ID === Number.parseInt(lastTab, 10)) {
+    return
+  }
+
+  if (sessions[ID] === null) {
+    sessions[ID] = createState(ID)
+  }
+
+  sessions[lastTab] = editor.state
+  saveSession(lastTab)
+
+  editor.setState(sessions[ID])
+  editor.focus()
+
+  setActiveSlot(ID)
+  lastTab = ID
+  prepareActiveDocument()
+  renderTabs()
+  refreshDocumentsMenu()
+}
+
+function createNewNotebook() {
+  const slot = findAvailableSlot() || Number.parseInt(lastTab, 10)
+  const docId = createDocument(generateDefaultDocumentName(), insertExampleFunc('newtonSecondLaw'))
+  if (docId) {
+    openDocumentInSlot(docId, slot)
+  }
 }
 
 function getOpenSlots() {
@@ -561,20 +569,25 @@ function getSessionText(ID) {
 function setSessionName(ID) {
   const docId = storageState.index.slotDocIds[ID - 1]
   const doc = docId ? storageState.docsById[docId] : null
-  const label = document.getElementById('tabL' + ID)
-  if (!label) {
+  const tabButton = document.getElementById('tab' + ID)
+  if (!tabButton) {
     return doc?.name || null
   }
 
   if (doc) {
     const noteBookName = doc.name || `Notebook ${ID}`
-    label.innerHTML = noteBookName.length > 16 ? noteBookName.slice(0, 15).trim() + '…' : noteBookName
-    label.title = noteBookName
+    tabButton.textContent = noteBookName
+    tabButton.title = noteBookName
+    const closeButton = document.getElementById('closeTab' + ID)
+    closeButton?.setAttribute('aria-label', `Close ${noteBookName} tab; document remains saved`)
+    if (closeButton) {
+      closeButton.title = `Close ${noteBookName} tab; document remains saved`
+    }
     return noteBookName
   }
 
-  label.innerHTML = '.'
-  label.title = 'Empty'
+  tabButton.textContent = 'Empty'
+  tabButton.title = 'Empty'
   return null
 }
 
@@ -707,7 +720,7 @@ function prepareActiveDocument() {
 }
 
 onFragmentChange((code) => {
-  const targetSlot = findEmptySession() || lastTab
+  const targetSlot = findAvailableSlot() || lastTab
   setSessionText(targetSlot, code)
   setActiveSlot(targetSlot)
   lastTab = targetSlot
@@ -718,14 +731,8 @@ onFragmentChange((code) => {
   clearFragment()
 })
 
-function findEmptySession() {
-  for (let ID of listOfSessions) {
-    const text = getSessionText(ID)
-    if (text.trim() === '') {
-      return ID
-    }
-  }
-  return null
+function findAvailableSlot() {
+  return listOfSessions.find(ID => !storageState.index.slotDocIds[ID - 1]) || null
 }
 
 function refreshDocumentsMenu() {

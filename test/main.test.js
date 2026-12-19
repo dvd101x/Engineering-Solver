@@ -91,6 +91,7 @@ test('all required DOM elements are queried before use', () => {
 
   const requiredElements = [
     'tabs',
+    'tabAddButton',
     'exampleInsert',
     'exampleSelector',
     'OUTPUT',
@@ -110,6 +111,29 @@ test('all required DOM elements are queried before use', () => {
       `Element with ID "${elemId}" should be queried`
     )
   }
+})
+
+test('open notebook controls use native buttons and the add button creates a notebook', () => {
+  const mainContent = readSourceFile('main.js')
+  const htmlContent = readSourceFile('index.html')
+
+  assert.match(htmlContent, /<div id="tabs" role="group" aria-label="Open notebooks">/)
+  assert.match(mainContent, /tabAddButton\.addEventListener\(['"]click['"],\s*createNewNotebook\)/)
+  assert.match(mainContent, /function createNewNotebook\(\)/)
+  assert.match(mainContent, /const tabButton = document\.createElement\(['"]button['"]\)/)
+  assert.doesNotMatch(mainContent, /radioInput\.type = ['"]radio['"]/)
+})
+
+test('editor selection applies the output classes defined by the stylesheet', () => {
+  const mainContent = readSourceFile('main.js')
+  const styleContent = readSourceFile('style.css')
+
+  assert.match(mainContent, /pre\.className = ['"]output-block['"]/)
+  assert.match(mainContent, /div\.className = ['"]block-header output-markdown['"]/)
+  assert.match(mainContent, /classList\.toggle\(['"]output-selected['"], selected\)/)
+  assert.match(mainContent, /firstSelectedOutput\?\.scrollIntoView/)
+  assert.match(styleContent, /#OUTPUT \.block-header\.output-selected/)
+  assert.match(styleContent, /#OUTPUT pre\.output-block\.output-selected/)
 })
 
 test('workspace layout selector exposes all supported modes', () => {

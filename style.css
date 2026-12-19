@@ -20,9 +20,6 @@
 	--tab-text: #1f2a33;
 	--tab-active-bg: #ffffff;
 	--tab-active-border: #bcc7d1;
-	--tab-close-bg: #ffffff;
-	--tab-close-border: #c0c8d0;
-	--tab-close-text: #3f4a53;
 	--error-text: #b42318;
 }
 
@@ -49,9 +46,6 @@
 		--tab-text: #dde5ec;
 		--tab-active-bg: #34414c;
 		--tab-active-border: #607182;
-		--tab-close-bg: #2f3a44;
-		--tab-close-border: #566676;
-		--tab-close-text: #d9e1e8;
 		--error-text: #ffb4ab;
 	}
 }
@@ -77,9 +71,6 @@ body[data-theme='light'] {
 	--tab-text: #1f2a33;
 	--tab-active-bg: #ffffff;
 	--tab-active-border: #bcc7d1;
-	--tab-close-bg: #ffffff;
-	--tab-close-border: #c0c8d0;
-	--tab-close-text: #3f4a53;
 	--error-text: #b42318;
 }
 
@@ -104,9 +95,6 @@ body[data-theme='dark'] {
 	--tab-text: #dde5ec;
 	--tab-active-bg: #34414c;
 	--tab-active-border: #607182;
-	--tab-close-bg: #2f3a44;
-	--tab-close-border: #566676;
-	--tab-close-text: #d9e1e8;
 	--error-text: #ffb4ab;
 }
 
@@ -399,7 +387,7 @@ main > .markdown-body {
 	color: var(--error-text);
 }
 
-.tab-pill {
+.tab-item {
 	display: inline-flex;
 	align-items: center;
 	gap: 0;
@@ -409,67 +397,42 @@ main > .markdown-body {
 	background: var(--tab-bg);
 }
 
-#tabs input {
-	display: none;
-}
-
-/* hide radio buttons */
-#tabs input+label {
-	display: inline-block;
-}
-
-/* show labels in line */
-#tabs input~.tab {
-	display: none;
-}
-
-/* hide contents */
-
-#tabs input+label {
-	/* box with rounded corner */
-	border: 0;
-	background: transparent;
-	color: var(--tab-text);
-	margin: 0;
-	padding: 4px 8px;
-	border-radius: 0;
-	position: relative;
-}
-
-.tab-close {
-	border: 0;
-	border-left: 1px solid var(--tab-close-border);
-	background: var(--tab-close-bg);
-	color: var(--tab-close-text);
-	border-radius: 0;
-	padding: 4px 8px;
-	font-size: 11px;
-	line-height: 1.2;
-	cursor: pointer;
-	height: 100%;
-}
-
-.tab-close:hover {
-	background: var(--button-hover);
-}
-
-#tabs input:checked+label {
-	/* white background for selected tab */
-	background: var(--tab-active-bg);
-	font-weight: bolder;
-}
-
-.tab-pill:has(input:checked) {
+.tab-item.is-active {
 	border-color: var(--tab-active-border);
 	background: var(--tab-active-bg);
 }
 
-.tab-pill:has(input:checked) .tab-close {
-	background: var(--tab-active-bg);
+.tab-select,
+.tab-close {
+	border: 0;
+	background: transparent;
+	color: var(--tab-text);
+	cursor: pointer;
 }
 
-#tabs input:hover+label {
-	background-color: var(--button-hover);
+.tab-select {
+	max-width: 180px;
+	overflow: hidden;
+	padding: 4px 8px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tab-select[aria-pressed='true'] {
+	background: var(--tab-active-bg);
+	font-weight: 700;
+}
+
+.tab-select:hover,
+.tab-close:hover {
+	background: var(--button-hover);
+}
+
+.tab-close {
+	border-left: 1px solid var(--tab-border);
+	padding: 4px 8px;
+	font-size: 11px;
+	line-height: 1.2;
 }
 
 .tab-add {

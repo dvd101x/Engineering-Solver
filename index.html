@@ -156,8 +156,9 @@
       <header class="app-header markdown-body">
         <button type="button" class="hamburger" x-on:click="menuOpen = !menuOpen"
           x-bind:title="menuOpen ? 'Close menu' : 'Open menu'" x-text="menuOpen ? 'Close' : 'Menu'"></button>
-        <fieldset id="tabs"></fieldset>
-        <button type="button" id="tabAddButton" class="tab-add" title="Open new tab">+</button>
+        <div id="tabs" role="group" aria-label="Open notebooks"></div>
+        <button type="button" id="tabAddButton" class="tab-add" title="New notebook"
+          aria-label="Create new notebook">+</button>
         <div class="header-actions">
           <button type="button" id="runNowButton" x-show="!autoRun" title="Run now (Cmd/Ctrl+Enter)">Run now</button>
           <span id="executionStatus" class="execution-status" role="status" aria-live="polite">Ready</span>
