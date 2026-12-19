@@ -36,6 +36,7 @@ export function createStorageV2({
     state.index.revision = Math.max(localRevision, remoteRevision) + 1
     state.index.updatedAt = Date.now()
     state.index.lastWriterId = STORAGE_CLIENT_ID
+    state.index.documentIds = Object.keys(state.docsById)
     localStorage.setItem(STORAGE_V2_INDEX_KEY, JSON.stringify(state.index))
   }
 
@@ -138,8 +139,48 @@ export function createStorageV2({
       }
     })
 
+    // Recover orphaned documents and clean up empty ones
+    const processedDocIds = new Set(Object.keys(docsById))
+    if (Array.isArray(index.documentIds)) {
+      for (const docId of index.documentIds) {
+        if (!processedDocIds.has(docId)) {
+          const doc = safeParseJSON(localStorage.getItem(getDocStorageKey(docId)))
+          if (doc && typeof doc.content === 'string') {
+            // Clean up empty documents
+            if (doc.content.trim() === '') {
+              localStorage.removeItem(getDocStorageKey(docId))
+              continue
+            }
+            docsById[docId] = doc
+            processedDocIds.add(docId)
+          }
+        }
+      }
+    } else {
+      // Scan localStorage for orphaned documents if documentIds is not available
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (key && key.startsWith(STORAGE_V2_DOC_PREFIX)) {
+          const docId = key.slice(STORAGE_V2_DOC_PREFIX.length)
+          if (!processedDocIds.has(docId)) {
+            const doc = safeParseJSON(localStorage.getItem(key))
+            if (doc && typeof doc.content === 'string') {
+              // Clean up empty documents
+              if (doc.content.trim() === '') {
+                localStorage.removeItem(key)
+                continue
+              }
+              docsById[docId] = doc
+              processedDocIds.add(docId)
+            }
+          }
+        }
+      }
+    }
+
     index.slotDocIds = Array.from({ length: slotCount }, (_, i) => index.slotDocIds[i] || null)
     index.openTabs = Array.isArray(index.openTabs) ? index.openTabs.filter(id => docsById[id]) : []
+    index.documentIds = Object.keys(docsById)
 
     const openSlots = listOfSessions.filter(ID => index.slotDocIds[ID - 1] !== null)
     const activeSlot = Number.parseInt(index.activeSlot, 10)
