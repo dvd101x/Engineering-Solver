@@ -57,6 +57,8 @@ const LEGACY_SESSION_PREFIX = 'localSession'
 let workerState = initialState
 let parserState = {}
 
+const mathWorker = new Worker(new URL('./mathWorker.js', import.meta.url), { type: 'module' })
+
 const storageController = createStorageV2({
   maxSlots: numberOfSessions,
   listOfSessions,
